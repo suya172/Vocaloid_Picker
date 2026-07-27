@@ -1,0 +1,9 @@
+services:
+  vocaloid-picker:
+    build: .
+    container_name: vocaloid-picker-bot
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - .:/app

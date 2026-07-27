@@ -69,9 +69,21 @@ async def register(ctx: discord.Interaction):
         pickle.dump(channels, f)
 
 if __name__ == "__main__":
-    with open('history.pkl', 'br') as f:
-        history = pickle.load(f)
-    with open('channels.pkl', 'br') as f:
-        channels = pickle.load(f)
+    try:
+        with open('history.pkl', 'rb') as f:
+            history = pickle.load(f)
+    except (FileNotFoundError, EOFError):
+        history = []
+        with open('history.pkl', 'wb') as f:
+            pickle.dump(history, f)
+
+    try:
+        with open('channels.pkl', 'rb') as f:
+            channels = pickle.load(f)
+    except (FileNotFoundError, EOFError):
+        channels = []
+        with open('channels.pkl', 'wb') as f:
+            pickle.dump(channels, f)
 
 client.run(TOKEN)
+
