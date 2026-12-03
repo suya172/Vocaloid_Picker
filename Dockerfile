@@ -1,13 +1,23 @@
-FROM python:3.10-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+ARG UID=1000
+ARG GID=1000
+RUN groupadd -g "${GID}" appuser \
+    && useradd -u "${UID}" -g "${GID}" --create-home --shell /usr/sbin/nologin appuser
 
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . /app/
+COPY Main.py /app/
+COPY vocaloid_picker /app/vocaloid_picker
 
-# pklファイルが存在しない場合はPrepare.pyで作成し、Main.pyを実行
-CMD ["sh", "-c", "python Prepare.py && python Main.py"]
+RUN mkdir -p /app/data && chown -R appuser:appuser /app
+
+USER appuser
+
+CMD ["python", "Main.py"]

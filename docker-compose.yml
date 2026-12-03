@@ -1,9 +1,13 @@
 services:
   vocaloid-picker:
-    build: .
+    build:
+      context: .
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
     container_name: vocaloid-picker-bot
-    restart: always
+    restart: unless-stopped
     env_file:
       - .env
     volumes:
-      - .:/app
+      - ./data:/app/data
