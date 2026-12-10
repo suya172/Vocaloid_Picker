@@ -1,23 +1,31 @@
-FROM python:3.12-slim
+FROM node:24-slim AS builder
 
 WORKDIR /app
 
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:24-slim AS runner
+
+ENV NODE_ENV=production
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=builder /app/dist ./dist
 
 ARG UID=1000
 ARG GID=1000
-RUN groupadd -g "${GID}" appuser \
-    && useradd -u "${UID}" -g "${GID}" --create-home --shell /usr/sbin/nologin appuser
+RUN if [ "${GID}" != "1000" ]; then groupmod -o -g "${GID}" node; fi \
+    && if [ "${UID}" != "1000" ]; then usermod -o -u "${UID}" -g "${GID}" node; fi \
+    && mkdir -p /app/data \
+    && chown -R "${UID}:${GID}" /app
 
-COPY requirements.txt /app/
-RUN pip install --no-cache-dir -r requirements.txt
+USER node
 
-COPY Main.py /app/
-COPY vocaloid_picker /app/vocaloid_picker
-
-RUN mkdir -p /app/data && chown -R appuser:appuser /app
-
-USER appuser
-
-CMD ["python", "Main.py"]
+CMD ["node", "dist/main.js"]

@@ -1,64 +1,121 @@
 # VocaloidPicker
 
-毎日定時（デフォルト 21:00 JST）に前日投稿された VOCALOID 新曲タグを含む動画をニコニコ動画からランダムに1曲選び、Discord で共有する Bot です。
+English | [日本語](./README.ja.md)
 
-## 主な機能
+A TypeScript Discord bot running on Node.js 24 that picks one random newly uploaded VOCALOID song from the previous day (JST) on Niconico Video and shares it daily at a scheduled time (default: `21:00` JST).
 
-- **定期共有**: 毎日指定時刻（JST）に前日の新着 VOCALOID 曲から未紹介の1曲を優先してピックアップし、登録チャンネルへ送信します。
-- **重複回避履歴**: 紹介済み動画 ID を `data/history.json` に保存し、同じ曲の重複紹介を避けます。
-- **チャンネル登録 (`/register`)**: 送信先チャンネルを登録・解除します（サーバー内限定・**チャンネルの管理**権限が必要）。
-- **即時紹介 (`/pick`)**: 実行したチャンネルに前日の VOCALOID 新曲を今すぐ1曲紹介します。
-- **デバッグ通知**: `DEBUG_CHANNEL_ID` が設定されている場合、初回起動通知や配信サマリー・エラーを通知します。
+## Features
 
-## 環境変数設定
+- **Daily Scheduled Sharing**: Runs once a day at `DAILY_POST_TIME` (`Asia/Tokyo`) via `croner` and posts a newly uploaded VOCALOID track to all registered channels.
+- **Duplicate Avoidance History**: Saves posted video IDs in `data/history.json` (up to `HISTORY_LIMIT`) and prioritizes unseen tracks when selecting.
+- **HTML Entity Decoding**: Automatically decodes HTML entities (such as `&amp;` and `&quot;`) in Niconico video titles via `he`.
+- **Slash Commands**: Supports `/register` for channel subscription management and `/pick` for on-demand song sharing.
+- **Debug Notifications**: Optionally sends startup notices, broadcast summaries, and error alerts to `DEBUG_CHANNEL_ID`.
 
-`.env.example` をコピーして `.env` を作成し、必要な値を設定してください。
+## Slash Commands
 
-| 変数名 | 必須 | デフォルト | 説明 |
-| :--- | :--- | :--- | :--- |
-| `TOKEN` | 必須 | - | Discord Bot トークン |
-| `DEBUG_CHANNEL_ID` | 任意 | 未設定 | デバッグ通知先チャンネル ID（未設定時は通知無効） |
-| `DAILY_POST_TIME` | 任意 | `21:00` | 毎日投稿する時刻（JST、`HH:MM` 形式） |
-| `SEARCH_TAG` | 任意 | `vocaloidオリジナル曲` | ニコニコ動画スナップショット検索 API の完全一致タグ |
-| `DATA_DIR` | 任意 | `data` | `channels.json` / `history.json` の保存先ディレクトリ |
-| `HISTORY_LIMIT` | 任意 | `1000` | 履歴として保持する最大曲数 |
-| `API_TIMEOUT_SECONDS` | 任意 | `10.0` | ニコニコ動画 API のタイムアウト秒数 |
-| `LOG_LEVEL` | 任意 | `INFO` | ログレベル（`DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL`） |
+| Command       | Context / Permission            | Description                                                                                     |
+| :------------ | :------------------------------ | :---------------------------------------------------------------------------------------------- |
+| `/register`   | Guild only, **Manage Channels** | Registers the current channel for daily broadcasts, or unregisters it if already registered.    |
+| `/pick`       | Guild / DM, Everyone            | Immediately fetches and posts one random VOCALOID track from the previous day (JST).            |
+| `/test-admin` | Guild only, **Administrator**   | Replies only to the invoking user (ephemeral) with a test post without updating `history.json`. |
 
-## 起動方法
+## Discord Bot Setup
 
-### 1. Docker Compose での起動（推奨）
+1. Create an application and Bot in the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Under **Bot**, copy your Bot Token. No Privileged Gateway Intents are required (this bot only uses `GatewayIntentBits.Guilds`).
+3. Under **OAuth2 > URL Generator**, select the following scopes and permissions to invite the bot to your server:
+   - **Scopes**: `bot`, `applications.commands`
+   - **Bot Permissions**: `View Channels`, `Send Messages`, `Embed Links`
+
+## Environment Variables
+
+Copy `.env.example` to `.env` and configure the required values.
+
+| Variable              | Required | Default                | Description                                                                       |
+| :-------------------- | :------- | :--------------------- | :-------------------------------------------------------------------------------- |
+| `TOKEN`               | Yes      | -                      | Discord Bot token                                                                 |
+| `DEBUG_CHANNEL_ID`    | No       | Unset                  | Channel ID (Snowflake) for startup notices, broadcast summaries, and error alerts |
+| `DAILY_POST_TIME`     | No       | `21:00`                | Daily broadcast time in JST (`HH:MM`, 24-hour format)                             |
+| `SEARCH_TAG`          | No       | `vocaloidオリジナル曲` | Exact tag query for the Niconico Snapshot Search API v2                           |
+| `DATA_DIR`            | No       | `data`                 | Directory path for `channels.json` and `history.json`                             |
+| `HISTORY_LIMIT`       | No       | `1000`                 | Maximum number of video IDs retained in `history.json`                            |
+| `API_TIMEOUT_SECONDS` | No       | `10.0`                 | HTTP request timeout in seconds for the Niconico API                              |
+| `LOG_LEVEL`           | No       | `INFO`                 | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`)                       |
+
+## Quick Start
+
+### 1. Docker Compose (Recommended)
 
 ```bash
 cp .env.example .env
-# .env を編集して TOKEN を設定
+# Edit .env and set TOKEN
 mkdir -p data
 
-# ビルドおよびバックグラウンド起動
+# Build and start in background
 docker compose up -d --build
 
-# ホスト側の UID/GID が 1000 以外の場合は明示して ./data の権限を合わせる
+# If your host UID/GID is not 1000, pass them explicitly to match ./data permissions
 UID=$(id -u) GID=$(id -g) docker compose up -d --build
 
-# ログ確認
+# Follow logs
 docker compose logs -f
 ```
 
-### 2. ローカル (Python 直接実行)
-
-Python 3.12 以上を推奨します。
+### 2. Local Execution (Node.js 24+)
 
 ```bash
-pip install -r requirements.txt
+npm ci
 cp .env.example .env
-python Main.py
+# Edit .env and set TOKEN
+
+# Development mode (auto-reload via tsx)
+npm run dev
+
+# Production build and run
+npm run build
+npm start
 ```
 
-## 開発・テスト
+## Data Persistence & Fault Tolerance
+
+- **Atomic Writes**: `data/channels.json` and `data/history.json` are written to a temporary file, synced with `fsync`, and atomically replaced via `rename`.
+- **Python Version Compatibility**: `JsonStore` preserves 64-bit Discord Snowflake precision even when reading legacy numeric `channels.json` arrays created by the previous Python implementation.
+- **Corrupted File Recovery**: If a JSON file is corrupted or malformed, it is moved to `*.corrupted` and the bot recovers cleanly with an empty list.
+- **Scheduled Error Suppression**: If fetching from Niconico fails during a daily scheduled run, the error is logged and sent only to `DEBUG_CHANNEL_ID` without spamming registered channels.
+
+## Development & Testing
 
 ```bash
-pip install pytest flake8 mypy
-flake8 vocaloid_picker Main.py tests
-mypy vocaloid_picker Main.py
-pytest -v
+npm run lint       # Run Biome lint and formatting checks
+npm run lint:fix   # Auto-fix Biome lint and formatting issues
+npm run typecheck  # Type-check src/ and tests/ with TypeScript
+npm test           # Run Vitest unit tests
+npm run build      # Compile src/ to dist/
+npm run pick:cli   # Test Niconico API fetch & song selection locally
 ```
+
+## Project Structure
+
+```text
+.
+├── src/
+│   ├── bot.ts         # Discord client, slash commands, and Cron scheduler
+│   ├── config.ts      # Environment variable loading and validation
+│   ├── dispatcher.ts  # Per-channel broadcast and debug notice orchestration
+│   ├── logger.ts      # Structured JST console logger
+│   ├── main.ts        # Entry point and graceful shutdown (SIGINT/SIGTERM)
+│   └── nicovideo.ts   # Niconico Snapshot Search API v2 client and song selection
+├── tests/             # Vitest unit test suites
+├── Dockerfile         # Multi-stage build on node:24-slim (non-root user)
+├── docker-compose.yml
+├── biome.json
+├── tsconfig.json
+└── vitest.config.ts
+```
+
+## Troubleshooting
+
+- **`PermissionError` / `EACCES` on `./data` in Docker**: Ensure `./data` exists and rebuild with `UID=$(id -u) GID=$(id -g) docker compose up -d --build`.
+- **Slash commands do not appear**: Verify the bot was invited with the `applications.commands` scope. Global command propagation can also take a few minutes after startup.
+- **No songs found (`昨日は対象のボカロ新曲が見つかりませんでした。`)**: Check `SEARCH_TAG` in `.env`. The Niconico Snapshot Search API uses `tagsExact`, so the tag must match exactly.
